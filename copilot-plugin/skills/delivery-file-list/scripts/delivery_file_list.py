@@ -9,6 +9,11 @@ attached file the standing the nightly delivery rebuild gives it:
     superseded     another copy of its manifest row stands for it
     after_record   registered on the build day; counted from the next build
 
+``--exclude FILE`` leaves out files the user names (standing ``excluded``),
+for what a file list cannot see, such as a try whose events a later try
+simulated again under other file names. ``--target N`` compares the
+counted events with the sample's expected events.
+
 It needs read access to JLab Rucio only (the ``eicread`` account that
 eic-shell's own Rucio configuration carries). It reads; it writes
 nothing but its own output files.
@@ -47,6 +52,8 @@ BULK_CHUNK = 500
 REPLICA_BATCH = 1000
 ROOT_URL_RSES = ('BNL-XRD', 'EIC-XRD')
 COUNTED, SUPERSEDED, AFTER_RECORD = 'counted', 'superseded', 'after_record'
+# Not a standing of the rebuild: a file the user's own list leaves out.
+EXCLUDED = 'excluded'
 
 # ---- copied from pcs/commands.py ------------------------------------
 
@@ -177,10 +184,39 @@ def family_of(dataset, names, prefix_given=None):
 
 # ---- the standing of each file ---------------------------------------
 
-def stand(files, prefix, today):
+def read_exclusions(path):
+    """The files a user's exclusion list names: one a line, as a root://
+    address, a DID or a bare file name; ``#`` starts a comment. An
+    address or DID names one file, by its path from /RECO or /SIMU on.
+    A bare name names that file in every try, since a rerun writes the
+    same file name under its own try."""
+    names = set()
+    with open(path) as handle:
+        for line in handle:
+            line = line.split('#', 1)[0].strip()
+            if not line:
+                continue
+            for root in ROOTS:
+                at = line.find(f'/{root}/')
+                if at >= 0:
+                    names.add(line[at:])
+                    break
+            else:
+                names.add(line.rsplit('/', 1)[-1])
+    return names
+
+
+def is_excluded(name, excluded):
+    return name in excluded or name.rsplit('/', 1)[-1] in excluded
+
+
+def stand(files, prefix, today, excluded=()):
     """``files`` are dicts with name, registered (aware datetime), bytes,
     events. Returns them with ``location``, ``day`` and ``standing``, in
-    the order the delivery page lists them."""
+    the order the delivery page lists them. A file whose name is in
+    ``excluded`` takes no part in the rule and stands as ``excluded``."""
+    left_out = [f for f in files if is_excluded(f['name'], excluded)]
+    files = [f for f in files if not is_excluded(f['name'], excluded)]
     before = dt.datetime(today.year, today.month, today.day, tzinfo=ET)
     through_day = (today - dt.timedelta(days=1)).isoformat()
     records = [(f['name'], '', f['registered'], f['bytes']) for f in files]
@@ -204,6 +240,10 @@ def stand(files, prefix, today):
             standing = COUNTED
         out.append(dict(f, location='/'.join(f['name'].split('/')[:-1]),
                         day=day, standing=standing))
+    for f in left_out:
+        out.append(dict(f, location='/'.join(f['name'].split('/')[:-1]),
+                        day=f['registered'].astimezone(ET).date().isoformat(),
+                        standing=EXCLUDED))
     out.sort(key=lambda r: (r['standing'] != COUNTED, r['location'], r['name']))
     return out
 
@@ -325,25 +365,46 @@ def summarize(rows, log):
     by_location = {}
     for r in rows:
         slot = by_location.setdefault(r['location'], {
-            COUNTED: 0, SUPERSEDED: 0, AFTER_RECORD: 0, 'events': 0, 'unmeasured': 0})
+            COUNTED: 0, SUPERSEDED: 0, AFTER_RECORD: 0, EXCLUDED: 0,
+            'events': 0, 'unmeasured': 0})
         slot[r['standing']] += 1
         if r['standing'] == COUNTED:
             if r['events'] is None:
                 slot['unmeasured'] += 1
             else:
                 slot['events'] += int(r['events'])
-    total = {COUNTED: 0, SUPERSEDED: 0, AFTER_RECORD: 0, 'events': 0, 'unmeasured': 0}
-    log(f'{"counted":>9} {"superseded":>10} {"after":>6} {"events":>12} '
-        f'{"no events":>9}  dataset')
+    total = {COUNTED: 0, SUPERSEDED: 0, AFTER_RECORD: 0, EXCLUDED: 0,
+             'events': 0, 'unmeasured': 0}
+    shown = any(r['standing'] == EXCLUDED for r in rows)
+
+    def left(slot):
+        return f' {slot[EXCLUDED]:>8}' if shown else ''
+    log(f'{"counted":>9} {"superseded":>10} {"after":>6}'
+        + (f' {"excluded":>8}' if shown else '')
+        + f' {"events":>12} {"no events":>9}  dataset')
     for location in sorted(by_location):
         slot = by_location[location]
         for key in total:
             total[key] += slot[key]
-        log(f'{slot[COUNTED]:>9} {slot[SUPERSEDED]:>10} {slot[AFTER_RECORD]:>6} '
-            f'{slot["events"]:>12} {slot["unmeasured"]:>9}  {location}')
-    log(f'{total[COUNTED]:>9} {total[SUPERSEDED]:>10} {total[AFTER_RECORD]:>6} '
-        f'{total["events"]:>12} {total["unmeasured"]:>9}  total')
+        log(f'{slot[COUNTED]:>9} {slot[SUPERSEDED]:>10} {slot[AFTER_RECORD]:>6}'
+            f'{left(slot)} {slot["events"]:>12} {slot["unmeasured"]:>9}  {location}')
+    log(f'{total[COUNTED]:>9} {total[SUPERSEDED]:>10} {total[AFTER_RECORD]:>6}'
+        f'{left(total)} {total["events"]:>12} {total["unmeasured"]:>9}  total')
     return total
+
+
+def against_target(total, target):
+    """One line comparing the counted events with the sample's target."""
+    events, floor = total['events'], total['unmeasured']
+    note = (f'; {floor} counted files have no event count, so the counted events are '
+            f'a lower bound' if floor else '')
+    if events > target:
+        return (f'WARNING: counted events {events} are {events - target} over the target '
+                f'{target}. Some events are counted twice: look for a try whose events a '
+                f'later try simulated again, and leave its files out with --exclude{note}')
+    if events < target:
+        return f'counted events {events} are {target - events} short of the target {target}{note}'
+    return f'counted events {events} equal the target {target}{note}'
 
 
 def write_csv(rows, handle, urls=None):
@@ -372,9 +433,12 @@ def selftest():
                 'registered': dt.datetime(2026, 11, day, hour, tzinfo=dt.timezone.utc),
                 'bytes': 10, 'events': events}
 
-    def standings(files, prefix=''):
+    def standings_of(rows):
         return {(r['location'], r['name'].split('.')[-4] if not r['name'].count('.p')
-                 else 'p'): r['standing'] for r in stand(files, prefix, today)}
+                 else 'p'): r['standing'] for r in rows}
+
+    def standings(files, prefix=''):
+        return standings_of(stand(files, prefix, today))
 
     def check(label, got, want):
         if got != want:
@@ -420,7 +484,28 @@ def selftest():
           {'name': f'{base}/u_run000.0001.eicrecon.edm4eic.root'},
           {'name': f'{base}/u_run000.0001.p4614093.eicrecon.edm4eic.root'}]
     check('Event Service closes are recognised by name', event_service_files(es), 2)
-    print('selftest OK: 11 checks')
+    files = [f(base, 1, 20), f(try2, 1, 21), f(base, 2, 20)]
+    check('an excluded file takes no part: the copy it would supersede counts',
+          standings_of(stand(files, '', today, {files[1]['name']})),
+          {(base, '0001'): COUNTED, (try2, '0001'): EXCLUDED, (base, '0002'): COUNTED})
+    check('a bare name leaves the file out in every try',
+          standings_of(stand(files, '', today, {files[1]['name'].rsplit('/', 1)[-1]})),
+          {(base, '0001'): EXCLUDED, (try2, '0001'): EXCLUDED, (base, '0002'): COUNTED})
+    import os
+    import tempfile
+    with tempfile.NamedTemporaryFile('w', suffix='.txt', delete=False) as handle:
+        handle.write('# note\nroot://host:1095//eic/EPIC//RECO/x/a.0001.eicrecon.edm4eic.root\n'
+                     'epic:/RECO/x/b.0002.eicrecon.edm4eic.root  # why\n\nc.root\n')
+    check('exclusion list: addresses, DIDs, names and comments',
+          read_exclusions(handle.name),
+          {'/RECO/x/a.0001.eicrecon.edm4eic.root', '/RECO/x/b.0002.eicrecon.edm4eic.root',
+           'c.root'})
+    os.remove(handle.name)
+    check('over the target warns', against_target({'events': 110, 'unmeasured': 0}, 100)[:7],
+          'WARNING')
+    check('at the target', against_target({'events': 100, 'unmeasured': 0}, 100),
+          'counted events 100 equal the target 100')
+    print('selftest OK: 16 checks')
 
 
 def main():
@@ -447,6 +532,12 @@ def main():
                                          'and the sample path, such as a background-mixed '
                                          "sample's Bkg_.../... ; with an EVGEN path it picks "
                                          'that sample')
+    parser.add_argument('--exclude', metavar='FILE',
+                        help='a list of files to leave out, one a line (address, DID or '
+                             'name); they take no part in the rule and stand as "excluded"')
+    parser.add_argument('--target', metavar='EVENTS', type=int,
+                        help="the sample's expected events; the counted events are "
+                             'compared with it')
     parser.add_argument('--csv', metavar='FILE', help='write every file with its standing')
     parser.add_argument('--root-list', metavar='FILE',
                         help='write the counted files as root:// addresses, one a line')
@@ -502,10 +593,19 @@ def main():
             log(f'NOTE: {later} files were registered after {args.as_of}; a rebuild on '
                 f'that day could not have seen them, and they are left out')
             files = [f for f in files if f['registered'] < cut]
-    rows = stand(files, prefix, today)
+    excluded = read_exclusions(args.exclude) if args.exclude else set()
+    rows = stand(files, prefix, today, excluded)
+    if excluded:
+        gone = [r['name'] for r in rows if r['standing'] == EXCLUDED]
+        unmet = [e for e in excluded
+                 if not any(n == e or n.rsplit('/', 1)[-1] == e for n in gone)]
+        log(f'{args.exclude}: {len(excluded)} entries; {len(gone)} files of this family '
+            f'left out' + (f'; {len(unmet)} entries name no file here' if unmet else ''))
     log(f'as a rebuild run on {today.isoformat()} (Eastern), record complete through '
         f'{(today - dt.timedelta(days=1)).isoformat()}:')
-    summarize(rows, log)
+    total = summarize(rows, log)
+    if args.target is not None:
+        log(against_target(total, args.target))
     es = event_service_files(rows)
     if es:
         log(f'WARNING: {es} of {len(rows)} files are Event Service outputs (named by PanDA '

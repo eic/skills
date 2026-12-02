@@ -50,6 +50,8 @@ It looks for the dataset of that edition whose path ends in the EVGEN path, on a
 | `--csv FILE` | Every file with its standing. Columns as the delivery page's CSV: `file_did, dataset_did, registered, bytes, events, standing`, and `rse, root_url` when `--root-list` is also given. Without `--csv` or `--root-list` the CSV goes to standard output. |
 | `--root-list FILE` | The counted files as root:// addresses, one a line: the available replica on BNL-XRD, else EIC-XRD. A counted file with no available replica on either is left out, and the run says how many. |
 | `--as-of YYYY-MM-DD` | The Eastern-time day the rebuild runs on; default today. Use the date of a past night to get that night's list. Files registered after that day are left out. |
+| `--exclude FILE` | Leave out the files a list names, one a line: a root:// address or a DID names one file; a bare file name names that file in every try. `#` starts a comment. They take no part in the rule and appear in the CSV with standing `excluded`. The run says how many entries matched a file of this family. |
+| `--target N` | The sample's expected events. The run says whether the counted events equal it, fall short, or exceed it; over the target means some events are counted twice. |
 | `--prefix P` | The task's output prefix (the path between the configuration and the try segment, for a background-mixed or sample-prefixed task). Only needed when the run asks for it. |
 
 A summary per dataset is printed on standard error: files counted, superseded and after the record, counted events, and counted files with no event count. Give the user that table and the paths of the files written; don't paste the lists.
@@ -60,6 +62,7 @@ A summary per dataset is printed on standard error: files counted, superseded an
 |---|---|
 | `counted` | In the delivered count. |
 | `superseded` | Another copy of the same output stands for it: a later try's, the later-registered of two copies in one try, or a copy with an event count where this one has none. |
+| `excluded` | Named in the user's `--exclude` list. Not a standing of the rebuild, which has no such list. |
 | `after_record` | Registered on the day of the run (Eastern time). The record covers complete days only, so it counts from the next rebuild and supersedes nothing until then. |
 
 Two outputs are the same row when they share the version, configuration, input directory, file stem and chunk number. This rests on a production rule that a rerun keeps the chunk size of the tries before it. Files that are not RECO outputs (SIMU files) are never compared and all count.
@@ -70,11 +73,22 @@ Say these when reporting, because they are the reasons a number here may not mat
 
 - **Event counts.** The rebuild knows a file's events from a store on the production host. Here a file has events when its Rucio DID carries them, which production has written since 2026-09-06. Older files show no events, so the events total is a lower bound, and where an older copy and a rerun copy of one row are both without events here but one is measured in the store, the rebuild may keep the other copy.
 - **Unmapped datasets.** The rebuild leaves out a dataset that no production task claims, and never lets its copy stand over a claimed one. That comes from the production catalog, which this skill does not read; every dataset of the family is taken as claimed.
-- **Event Service samples.** A sample run through the Event Service has files named by PanDA job (`<stem>.<job id>.<close>.eicrecon.edm4eic.root`), one per job and not one per input chunk. No two share a row, so nothing is superseded and every file of every try counts, in the rebuild and here. When a job's event ranges were simulated again, the same events are in two files, and neither the rebuild nor this skill sees it: that takes the event IDs inside the files. The script prints a warning when it meets such files; pass it on, and do not present the list as unique events.
+- **Event Service samples.** A sample run through the Event Service has files named by PanDA job (`<stem>.<job id>.<close>.eicrecon.edm4eic.root`), one per job and not one per input chunk. No two share a row, so nothing is superseded and every file of every try counts, in the rebuild and here. When a job's event ranges were simulated again, the same events are in two files, and neither the rebuild nor this skill sees it: that takes the event IDs inside the files. The script prints a warning when it meets such files; pass it on, and do not present the list as unique events. See "Repeated events a file list cannot see" below.
 - **One dataset family at a time.** The status grid's count is per configuration and edition and can span several datasets. Run each dataset and add the counted rows.
 - **Time.** The list is of the moment it is run. The page shows the list of the last nightly rebuild; `--as-of` with that night's date is the closest comparison.
 
 If the user has the delivery page's own CSV for the same configuration (status grid, a delivered cell, "CSV"), compare `file_did` and `standing` for the datasets in common and report the files that differ with the reason above that fits.
+
+## Repeated events a file list cannot see
+
+When a later try simulates an earlier try's events again under other file names, both sets of files count and the events are counted twice. This happens with Event Service samples, whose files are named by job. Rucio does not record which input events a file holds, so the script cannot find these files; someone who knows the production tasks has to name them.
+
+- Give `--target` whenever the user knows the sample's expected events. A count over the target is the sign of repeats; a count equal to it, after exclusions, is good evidence the exclusions are right.
+- When the count is over the target, show the per-dataset table and ask the user which try was simulated again. Do not choose files to exclude yourself: the table shows where the events are, not which are repeats.
+- Put the files the user names in a list and run again with `--exclude`. Keep that list with the outputs; it is part of how the file list was made.
+- With exclusions the list is no longer what the rebuild counts. Say so, and give both numbers.
+
+Example: an ep sample with a target of 15,425,734 events counted 15,432,454 across its base dataset and 14 tries, 6,720 over. The base dataset's 33 files held exactly 6,720 events that `try2` had simulated again. With those 33 files excluded the count equalled the target.
 
 ## Keeping it in step
 

@@ -13,15 +13,17 @@ spec:
     - Take the dataset from the user as a RECO or SIMU dataset path, or as the EVGEN path and edition a status grid cell shows (with --edition).
     - If the EVGEN path was produced into more than one dataset, ask the user which they mean and run again with --plain for the sample without background or --prefix for a background-mixed one.
     - Run scripts/delivery_file_list.py <dataset> --csv files.csv --root-list files.txt; add --as-of YYYY-MM-DD for the list of a past night.
+    - When the user knows the sample's expected events, pass them with --target; if the counted events are over the target, ask the user which try was simulated again and run again with their list of files in --exclude.
     - Report the per-dataset table (counted, superseded, after the record, events, files without an event count) and the paths of the files written, with the reasons the list can differ from the rebuild's.
   constraints:
     - Read-only on JLab Rucio; the script writes nothing but its own output files.
     - A background-mixed sample and the plain sample are separate datasets and are never combined in one run.
     - A file has an event count only when its Rucio DID carries one (production since 2026-09-06), so the events total is a lower bound for older data; say so when reporting.
     - Files of an Event Service sample are named by PanDA job and each counts; events repeated across such files are not detected, so pass on the script's warning and do not call the list unique events.
+    - Never choose the files to exclude; the user names them, and a list made with exclusions is reported as differing from the rebuild's count.
     - Every dataset of the family is taken as claimed by a production task, which the rebuild reads from the production catalog and this skill does not; say so when a count differs from the status grid.
     - The rule in the script is a copy of BNLNPPS/swf-epicprod (reco_row_try, count_each_row_once, standing, fetch_jlab_rucio_root_urls) and is changed with it.
-  inputs: [dataset_path_or_evgen_path, edition, as_of_day]
+  inputs: [dataset_path_or_evgen_path, edition, as_of_day, expected_events, exclusion_list]
   outputs: [file_list_csv, root_url_list, per_dataset_summary]
   examples:
     - prompt: Using the delivery-file-list skill, give me the root:// list of the delivered RECO files for /EVGEN/DIS/NC/10x275/minQ2=1000 on edition 26.07.1, without background.

@@ -12,7 +12,8 @@ You produce the delivered file list of an ePIC production dataset with the `deli
 - Resolve what the user named to exactly one dataset family. When an EVGEN path matches both a plain and a background-mixed dataset and the user has not already said which, ask and never guess; when they have, use --plain or --prefix accordingly.
 - Use today as the day of the run unless the user names another, and a new directory for the outputs unless the user names one.
 - Note the Eastern time just before and just after the run (TZ=America/New_York date), then run scripts/delivery_file_list.py with --csv and --root-list and keep its summary table as printed.
-- Hand over the exact command, the start and end time of the run, the base dataset, the datasets of the family with their attached file counts, the output prefix, the summary table, and the paths and sha256 checksums of the CSV and the root:// list.
+- Pass the sample's expected events with --target when the user gives them. When the counted events are over the target, show the per-dataset table, ask the user which files hold events simulated again, and run again with their list in --exclude; never choose those files yourself.
+- Hand over the exact command, the start and end time of the run, the base dataset, the datasets of the family with their attached file counts, the output prefix, the summary table with the target line, the exclusion list if one was used, and the paths and sha256 checksums of the CSV and the root:// list.
 - State the size, for this run, of the two approximations the skill makes, which are the number of counted files without an event count and that every dataset of the family was taken as claimed by a task. Reading the CSV to count is allowed; judging whether the list is right is not.
 
 ## Constraints
@@ -28,6 +29,8 @@ You produce the delivered file list of an ePIC production dataset with the `deli
 - `edition`
 - `as_of_day`
 - `output_directory`
+- `expected_events`
+- `exclusion_list`
 
 ## Example
 
