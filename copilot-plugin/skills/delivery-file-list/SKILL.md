@@ -1,0 +1,80 @@
+---
+name: delivery-file-list
+description: Reproduce, from JLab Rucio alone, the list of files the ePIC nightly delivery rebuild counts for a production dataset - which RECO or SIMU files stand in the delivered count, which are superseded by a rerun (tryN) copy, and their root:// addresses. Use this whenever someone asks which files of a campaign dataset are "delivered", "counted", "the good ones", "unique" or "latest try", wants a de-duplicated file list or root:// list to run an analysis on, asks why a delivered count on the status grid differs from the number of files in a dataset, or wants to check the delivery page's file list independently. It needs only read access to JLab Rucio (eicread, inside eic-shell); no PCS login and no production host.
+---
+
+# The delivered file list of a dataset, from Rucio
+
+The nightly delivery rebuild (BNLNPPS/swf-epicprod, `rebuild_delivery_daily`) decides which files of a dataset count as delivered. A dataset that was rerun has copies of the same output in several tries (`.../tryN/...`), and only one copy of each counts. `scripts/delivery_file_list.py` applies the same rule to what Rucio holds, so anyone with read access can get the list the rebuild would write.
+
+## Setup check
+
+Run inside eic-shell, whose own Rucio configuration reads JLab Rucio as `eicread`. Before the first run:
+
+```
+python3 <skill>/scripts/delivery_file_list.py --selftest      # the rule, no network
+python3 -c "from rucio.client import Client; print(Client().whoami()['account'])"
+```
+
+The second prints `eicread`. If it fails:
+
+| Symptom | Fix |
+|---|---|
+| `No module named rucio` | Not in eic-shell. Start it and run again. |
+| An auth error, or an account other than `eicread` | `unset BEARER_TOKEN BEARER_TOKEN_FILE RUCIO_CONFIG` so the container's own configuration is used. |
+
+When a command has to be passed to eic-shell non-interactively, pipe it to the container on stdin.
+
+## Run
+
+Ask the user for the dataset if they have not named one: a RECO or SIMU dataset path such as `/RECO/26.07.3/epic_craterlake/DIS/NC/10x100/minQ2=1`. The base path or any of its `tryN` paths gives the same answer; the script finds the rest of the family.
+
+```
+python3 <skill>/scripts/delivery_file_list.py <dataset> --csv files.csv --root-list files.txt
+```
+
+### From a status grid cell
+
+The grid does not show the RECO dataset path. A cell shows its sample's EVGEN path on hover (for example `/EVGEN/DIS/NC/10x275/minQ2=1000`) and, in small text, the edition its count is on (for example `26.07.3`). Give the script those two:
+
+```
+python3 <skill>/scripts/delivery_file_list.py /EVGEN/DIS/NC/10x275/minQ2=1000 --edition 26.07.3 --csv files.csv
+```
+
+It looks for the dataset of that edition whose path ends in the EVGEN path, on any detector configuration and under any output prefix. A background-mixed sample is a separate dataset with its own files and its own count: it sits under an output prefix (`.../<config>/Bkg_.../.../<sample path>`) and shares the plain sample's EVGEN path. When both exist the script lists them with their prefixes and stops. Ask the user which one they mean, then run again with `--plain` for the sample without background or `--prefix <prefix>` for the mixed one. The two are never combined: each run covers one of them and its own tries. `--stage SIMU` gives the SIMU outputs; `--config` narrows to one detector configuration.
+
+### Options
+
+| Option | What it does |
+|---|---|
+| `--csv FILE` | Every file with its standing. Columns as the delivery page's CSV: `file_did, dataset_did, registered, bytes, events, standing`, and `rse, root_url` when `--root-list` is also given. Without `--csv` or `--root-list` the CSV goes to standard output. |
+| `--root-list FILE` | The counted files as root:// addresses, one a line: the available replica on BNL-XRD, else EIC-XRD. A counted file with no available replica on either is left out, and the run says how many. |
+| `--as-of YYYY-MM-DD` | The Eastern-time day the rebuild runs on; default today. Use the date of a past night to get that night's list. Files registered after that day are left out. |
+| `--prefix P` | The task's output prefix (the path between the configuration and the try segment, for a background-mixed or sample-prefixed task). Only needed when the run asks for it. |
+
+A summary per dataset is printed on standard error: files counted, superseded and after the record, counted events, and counted files with no event count. Give the user that table and the paths of the files written; don't paste the lists.
+
+## What the standings mean
+
+| Standing | Meaning |
+|---|---|
+| `counted` | In the delivered count. |
+| `superseded` | Another copy of the same output stands for it: a later try's, the later-registered of two copies in one try, or a copy with an event count where this one has none. |
+| `after_record` | Registered on the day of the run (Eastern time). The record covers complete days only, so it counts from the next rebuild and supersedes nothing until then. |
+
+Two outputs are the same row when they share the version, configuration, input directory, file stem and chunk number. This rests on a production rule that a rerun keeps the chunk size of the tries before it. Files that are not RECO outputs (SIMU files) are never compared and all count.
+
+## Where the list can differ from the rebuild's
+
+Say these when reporting, because they are the reasons a number here may not match the status grid:
+
+- **Event counts.** The rebuild knows a file's events from a store on the production host. Here a file has events when its Rucio DID carries them, which production has written since 2026-09-06. Older files show no events, so the events total is a lower bound, and where an older copy and a rerun copy of one row are both without events here but one is measured in the store, the rebuild may keep the other copy.
+- **Unmapped datasets.** The rebuild leaves out a dataset that no production task claims, and never lets its copy stand over a claimed one. That comes from the production catalog, which this skill does not read; every dataset of the family is taken as claimed.
+- **One dataset family at a time.** The status grid's count is per configuration and edition and can span several datasets. Run each dataset and add the counted rows.
+- **Time.** The list is of the moment it is run. The page shows the list of the last nightly rebuild; `--as-of` with that night's date is the closest comparison.
+
+If the user has the delivery page's own CSV for the same configuration (status grid, a delivered cell, "CSV"), compare `file_did` and `standing` for the datasets in common and report the files that differ with the reason above that fits.
+
+## Keeping it in step
+
+The rule is copied from swf-epicprod (`pcs/commands.py` `reco_row_try`; `swf_epicprod/analytics/delivery_daily.py` `count_each_row_once` and `collect_files`; `delivery_basis.py` `standing`; `pcs/services.py` `fetch_jlab_rucio_root_urls`). When any of those changes, change the copy in the script and run `--selftest`.

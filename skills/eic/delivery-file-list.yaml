@@ -1,0 +1,27 @@
+apiVersion: eic.ai/v1
+kind: Skill
+metadata:
+  id: delivery-file-list
+  name: Delivered File List of a Dataset
+  version: 1.0.0
+  owners: [eic]
+  tags: [eic, production, rucio, datasets, example]
+spec:
+  purpose: List, from JLab Rucio alone, the files of an ePIC production dataset that the nightly delivery rebuild counts as delivered, with the copies a rerun (tryN) superseded marked and the counted files as root:// addresses. Worked example of a skill that carries a script.
+  procedure:
+    - Inside eic-shell, run scripts/delivery_file_list.py --selftest and check that the Rucio client answers as the eicread account.
+    - Take the dataset from the user as a RECO or SIMU dataset path, or as the EVGEN path and edition a status grid cell shows (with --edition).
+    - If the EVGEN path was produced into more than one dataset, ask the user which they mean and run again with --plain for the sample without background or --prefix for a background-mixed one.
+    - Run scripts/delivery_file_list.py <dataset> --csv files.csv --root-list files.txt; add --as-of YYYY-MM-DD for the list of a past night.
+    - Report the per-dataset table (counted, superseded, after the record, events, files without an event count) and the paths of the files written, with the reasons the list can differ from the rebuild's.
+  constraints:
+    - Read-only on JLab Rucio; the script writes nothing but its own output files.
+    - A background-mixed sample and the plain sample are separate datasets and are never combined in one run.
+    - A file has an event count only when its Rucio DID carries one (production since 2026-09-06), so the events total is a lower bound for older data; say so when reporting.
+    - Every dataset of the family is taken as claimed by a production task, which the rebuild reads from the production catalog and this skill does not; say so when a count differs from the status grid.
+    - The rule in the script is a copy of BNLNPPS/swf-epicprod (reco_row_try, count_each_row_once, standing, fetch_jlab_rucio_root_urls) and is changed with it.
+  inputs: [dataset_path_or_evgen_path, edition, as_of_day]
+  outputs: [file_list_csv, root_url_list, per_dataset_summary]
+  examples:
+    - prompt: Using the delivery-file-list skill, give me the root:// list of the delivered RECO files for /EVGEN/DIS/NC/10x275/minQ2=1000 on edition 26.07.1, without background.
+      outcome: Runs the script with --edition 26.07.1 --plain, reports 11,896 files counted and 4 superseded across the base and try2 datasets, and writes the CSV and the root:// list.
