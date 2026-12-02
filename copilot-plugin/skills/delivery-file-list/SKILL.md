@@ -13,6 +13,7 @@ Run inside eic-shell, whose own Rucio configuration reads JLab Rucio as `eicread
 
 ```
 python3 <skill>/scripts/delivery_file_list.py --selftest      # the rule, no network
+python3 <skill>/scripts/check_delivery_list.py --selftest     # the check, on lists with planted faults
 python3 -c "from rucio.client import Client; print(Client().whoami()['account'])"
 ```
 
@@ -53,6 +54,7 @@ It looks for the dataset of that edition whose path ends in the EVGEN path, on a
 | `--exclude FILE` | Leave out the files a list names, one a line: a root:// address or a DID names one file; a bare file name names that file in every try. `#` starts a comment. They take no part in the rule and appear in the CSV with standing `excluded`. The run says how many entries matched a file of this family. |
 | `--target N` | The sample's expected events. The run says whether the counted events equal it, fall short, or exceed it; over the target means some events are counted twice. |
 | `--suggest FILE` | With `--target`, when the count is over it: the run always says which sets of whole datasets hold exactly the excess events; with this option and exactly one such set, it writes that set's files to FILE as an exclusion list for the user to confirm. |
+| `--handover FILE` | Write what a check needs, as JSON: the command, the run's day and time, the datasets, the totals, the target and exclusion list if any, and the checksums of the CSV and the root:// list. |
 | `--prefix P` | The task's output prefix (the path between the configuration and the try segment, for a background-mixed or sample-prefixed task). Only needed when the run asks for it. |
 
 A summary per dataset is printed on standard error: files counted, superseded and after the record, counted events, and counted files with no event count. Give the user that table and the paths of the files written; don't paste the lists.
@@ -67,6 +69,31 @@ A summary per dataset is printed on standard error: files counted, superseded an
 | `after_record` | Registered on the day of the run (Eastern time). The record covers complete days only, so it counts from the next rebuild and supersedes nothing until then. |
 
 Two outputs are the same row when they share the version, configuration, input directory, file stem and chunk number. This rests on a production rule that a rerun keeps the chunk size of the tries before it. Files that are not RECO outputs (SIMU files) are never compared and all count.
+
+## Checking a list
+
+`scripts/check_delivery_list.py` checks a list against Rucio. It shares no code with the script that made the list: it reads the datasets again, works out every file's standing for itself, and compares. Make the list with `--handover`, then:
+
+```
+python3 <skill>/scripts/check_delivery_list.py --handover handover.json
+```
+
+It prints one line per check with PASS, FAIL or NOT RUN, the numbers behind it and the files involved, then an overall verdict, and exits 1 when a check failed.
+
+| Check | What fails it |
+|---|---|
+| `checksums` | The CSV or the root:// list is not the file the hand-over names. |
+| `family` | A dataset of the sample in Rucio, such as a try, that the list was not made from. |
+| `names` | A file attached in Rucio and missing from the CSV, or the reverse. |
+| `fields` | Bytes, events or registration time that differ from Rucio's. |
+| `one-per-row` | Two counted files for the same output. |
+| `standing` | A file whose standing is not what the rule gives, an exclusion nobody named included. |
+| `totals` | The hand-over's table differing from what the CSV adds up to. |
+| `target` | Counted events over the target, or not what the hand-over says. Not run without a target. |
+| `addresses` | A counted file with a replica and no line, a line for no counted file, or an address that is not Rucio's. |
+| `stat` | An address that does not answer with the file's size. It opens 1 percent of the lines (10 at least) and every line that matches no counted file; `--no-stat` skips it. |
+
+It also lists files registered since the run, which are not failures, and other datasets of the same version that end in the sample path, such as a background-mixed one. A PASS means the list is what the rule gives for what Rucio holds now. It does not cover what Rucio cannot show: the points under the next heading still apply.
 
 ## Where the list can differ from the rebuild's
 
@@ -95,4 +122,4 @@ Example: an ep sample with a target of 15,425,734 events counted 15,432,454 acro
 
 ## Keeping it in step
 
-The rule is copied from swf-epicprod (`pcs/commands.py` `reco_row_try`; `swf_epicprod/analytics/delivery_daily.py` `count_each_row_once` and `collect_files`; `delivery_basis.py` `standing`; `pcs/services.py` `fetch_jlab_rucio_root_urls`). When any of those changes, change the copy in the script and run `--selftest`.
+The rule is copied from swf-epicprod (`pcs/commands.py` `reco_row_try`; `swf_epicprod/analytics/delivery_daily.py` `count_each_row_once` and `collect_files`; `delivery_basis.py` `standing`; `pcs/services.py` `fetch_jlab_rucio_root_urls`). When any of those changes, change the copy in `delivery_file_list.py` and, separately, the rule as `check_delivery_list.py` writes it, and run `--selftest` on both. Do not make one script import the other: the check is worth having because it is a second writing of the rule.

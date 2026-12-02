@@ -298,7 +298,7 @@ def inventory(client, datasets, log):
     with their registration time, size and events."""
     from rucio.common.exception import DataIdentifierNotFound
 
-    files = []
+    files, present = [], []
     for dataset in datasets:
         name = '/' + dataset.strip('/')
         try:
@@ -306,6 +306,7 @@ def inventory(client, datasets, log):
         except DataIdentifierNotFound:
             log(f'WARNING: {name} is no dataset in JLab Rucio; skipped')
             continue
+        present.append(name)
         # The rebuild finds a file by its name under the roots and keeps
         # it when its own directory's dataset holds it.
         own = [n for n in attached if '/'.join(n.split('/')[:-1]) == name]
@@ -326,7 +327,7 @@ def inventory(client, datasets, log):
                               'bytes': int(row.get('bytes') or 0),
                               'events': row.get('events')})
         log(f'  {name}: {len(own)} files attached')
-    return files
+    return files, present
 
 
 def root_urls(client, names):
@@ -614,6 +615,9 @@ def main():
                         help='with --target, when the count is over it and exactly one set '
                              'of whole datasets holds the excess: write that set as an '
                              'exclusion list to confirm')
+    parser.add_argument('--handover', metavar='FILE',
+                        help='write what a checker needs (check_delivery_list.py): the '
+                             'command, run time, datasets, totals and checksums, as JSON')
     parser.add_argument('--csv', metavar='FILE', help='write every file with its standing')
     parser.add_argument('--root-list', metavar='FILE',
                         help='write the counted files as root:// addresses, one a line')
@@ -628,6 +632,7 @@ def main():
     def log(message):
         print(message, file=sys.stderr)
 
+    started = dt.datetime.now(tz=dt.timezone.utc)
     today = (dt.date.fromisoformat(args.as_of) if args.as_of
              else dt.datetime.now(tz=ET).date())
     client = rucio_client()
@@ -661,7 +666,7 @@ def main():
     log(f'base dataset: /{base}')
     log(f'datasets in the family: {len(family)}'
         + (f'; output prefix: {prefix}' if prefix else ''))
-    files = inventory(client, family, log)
+    files, present = inventory(client, family, log)
     if args.as_of:
         cut = dt.datetime(today.year, today.month, today.day, tzinfo=ET) + dt.timedelta(days=1)
         later = sum(1 for f in files if f['registered'] >= cut)
@@ -706,6 +711,35 @@ def main():
         log(f'{args.csv}: {len(rows)} files')
     elif not args.root_list:
         write_csv(rows, sys.stdout)
+    if args.handover:
+        import hashlib
+        import json
+        import os
+
+        def about(path, count, key):
+            with open(path, 'rb') as handle:
+                digest = hashlib.sha256(handle.read()).hexdigest()
+            return {'path': os.path.abspath(path), 'sha256': digest, key: count}
+        handover = {
+            'command': sys.argv, 'run_day': today.isoformat(), 'as_of_given': bool(args.as_of),
+            'run_start_utc': started.isoformat(),
+            'run_end_utc': dt.datetime.now(tz=dt.timezone.utc).isoformat(),
+            'base': '/' + base, 'datasets': present, 'prefix': prefix,
+            'totals': {'counted': total[COUNTED], 'superseded': total[SUPERSEDED],
+                       'after_record': total[AFTER_RECORD], 'excluded': total[EXCLUDED],
+                       'events': total['events'], 'unmeasured': total['unmeasured']},
+            'target': args.target,
+            'target_excess': (total['events'] - args.target
+                              if args.target is not None else None),
+            'exclude': ({'path': os.path.abspath(args.exclude), 'entries': len(excluded)}
+                        if args.exclude else None),
+            'event_service_files': es,
+            'csv': about(args.csv, len(rows), 'rows') if args.csv else None,
+            'root_list': (about(args.root_list, len(urls), 'lines')
+                          if args.root_list else None)}
+        with open(args.handover, 'w') as handle:
+            json.dump(handover, handle, indent=1)
+        log(f'{args.handover}: the hand-over for check_delivery_list.py')
 
 
 if __name__ == '__main__':
