@@ -18,6 +18,7 @@ spec:
     - Read-only on JLab Rucio; the script writes nothing but its own output files.
     - A background-mixed sample and the plain sample are separate datasets and are never combined in one run.
     - A file has an event count only when its Rucio DID carries one (production since 2026-09-06), so the events total is a lower bound for older data; say so when reporting.
+    - Files of an Event Service sample are named by PanDA job and each counts; events repeated across such files are not detected, so pass on the script's warning and do not call the list unique events.
     - Every dataset of the family is taken as claimed by a production task, which the rebuild reads from the production catalog and this skill does not; say so when a count differs from the status grid.
     - The rule in the script is a copy of BNLNPPS/swf-epicprod (reco_row_try, count_each_row_once, standing, fetch_jlab_rucio_root_urls) and is changed with it.
   inputs: [dataset_path_or_evgen_path, edition, as_of_day]

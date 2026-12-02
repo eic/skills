@@ -310,6 +310,15 @@ def root_urls(client, names):
     return found
 
 
+# An Event Service close: <stem>.<PanDA job id>.<close>[d].eicrecon.edm4eic.root.
+# One file per job, not per manifest row.
+ES_CLOSE_RE = re.compile(r'\.\d{6,}\.\d{4}d?\.eicrecon\.edm4eic\.root$')
+
+
+def event_service_files(rows):
+    return sum(1 for r in rows if ES_CLOSE_RE.search(r['name']))
+
+
 # ---- output ------------------------------------------------------------
 
 def summarize(rows, log):
@@ -406,7 +415,12 @@ def selftest():
     check('family of a try path',
           family_of(try2, [try2, try10, pre2]),
           (base.strip('/'), sorted([base.strip('/'), try10.strip('/'), try2.strip('/')]), ''))
-    print('selftest OK: 10 checks')
+    es = [{'name': f'{base}/s_run001.ab.6314064.0001.eicrecon.edm4eic.root'},
+          {'name': f'{base}/s_run001.ab.6314064.0002d.eicrecon.edm4eic.root'},
+          {'name': f'{base}/u_run000.0001.eicrecon.edm4eic.root'},
+          {'name': f'{base}/u_run000.0001.p4614093.eicrecon.edm4eic.root'}]
+    check('Event Service closes are recognised by name', event_service_files(es), 2)
+    print('selftest OK: 11 checks')
 
 
 def main():
@@ -492,6 +506,13 @@ def main():
     log(f'as a rebuild run on {today.isoformat()} (Eastern), record complete through '
         f'{(today - dt.timedelta(days=1)).isoformat()}:')
     summarize(rows, log)
+    es = event_service_files(rows)
+    if es:
+        log(f'WARNING: {es} of {len(rows)} files are Event Service outputs (named by PanDA '
+            f'job, <stem>.<job id>.<close>). Each is its own row, so no try supersedes '
+            f'another and every file counts, here and in the rebuild. The same events can '
+            f'be in two files when a job\'s ranges were simulated again; this list does not '
+            f'look inside files and cannot tell. Unique events need the event IDs.')
 
     urls = None
     if args.root_list:
