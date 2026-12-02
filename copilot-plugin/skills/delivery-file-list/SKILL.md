@@ -52,6 +52,7 @@ It looks for the dataset of that edition whose path ends in the EVGEN path, on a
 | `--as-of YYYY-MM-DD` | The Eastern-time day the rebuild runs on; default today. Use the date of a past night to get that night's list. Files registered after that day are left out. |
 | `--exclude FILE` | Leave out the files a list names, one a line: a root:// address or a DID names one file; a bare file name names that file in every try. `#` starts a comment. They take no part in the rule and appear in the CSV with standing `excluded`. The run says how many entries matched a file of this family. |
 | `--target N` | The sample's expected events. The run says whether the counted events equal it, fall short, or exceed it; over the target means some events are counted twice. |
+| `--suggest FILE` | With `--target`, when the count is over it: the run always says which sets of whole datasets hold exactly the excess events; with this option and exactly one such set, it writes that set's files to FILE as an exclusion list for the user to confirm. |
 | `--prefix P` | The task's output prefix (the path between the configuration and the try segment, for a background-mixed or sample-prefixed task). Only needed when the run asks for it. |
 
 A summary per dataset is printed on standard error: files counted, superseded and after the record, counted events, and counted files with no event count. Give the user that table and the paths of the files written; don't paste the lists.
@@ -84,11 +85,13 @@ If the user has the delivery page's own CSV for the same configuration (status g
 When a later try simulates an earlier try's events again under other file names, both sets of files count and the events are counted twice. This happens with Event Service samples, whose files are named by job. Rucio does not record which input events a file holds, so the script cannot find these files; someone who knows the production tasks has to name them.
 
 - Give `--target` whenever the user knows the sample's expected events. A count over the target is the sign of repeats; a count equal to it, after exclusions, is good evidence the exclusions are right.
-- When the count is over the target, show the per-dataset table and ask the user which try was simulated again. Do not choose files to exclude yourself: the table shows where the events are, not which are repeats.
-- Put the files the user names in a list and run again with `--exclude`. Keep that list with the outputs; it is part of how the file list was made.
+- When the count is over the target, the run prints a suggestion: every set of whole datasets (tries) whose counted events equal the excess, so that leaving the set out brings the count to the target exactly. Run with `--suggest FILE` to have a single such set written as an exclusion list.
+- Present it as a suggestion and say what it rests on: the event totals add up, nothing more. One set is strong but not proof; several sets mean the numbers cannot say which (small tries often hold the same number of events); no set means the repeats are not whole tries, and finding them needs the event IDs inside the files or the production task records.
+- Show the per-dataset table with the suggestion and ask the user to confirm, or to name other files, before any exclusion. Do not run with `--exclude` on a suggestion the user has not confirmed.
+- Run again with the confirmed list in `--exclude`. Keep that list with the outputs; it is part of how the file list was made.
 - With exclusions the list is no longer what the rebuild counts. Say so, and give both numbers.
 
-Example: an ep sample with a target of 15,425,734 events counted 15,432,454 across its base dataset and 14 tries, 6,720 over. The base dataset's 33 files held exactly 6,720 events that `try2` had simulated again. With those 33 files excluded the count equalled the target.
+Example: an ep sample with a target of 15,425,734 events counted 15,432,454 across its base dataset and 14 tries, 6,720 over. The base dataset's 33 files held exactly 6,720 events that `try2` had simulated again. The suggestion named the base dataset as the one set holding the excess, which matched what the production tasks showed; with those 33 files excluded the count equalled the target.
 
 ## Keeping it in step
 

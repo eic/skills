@@ -407,6 +407,69 @@ def against_target(total, target):
     return f'counted events {events} equal the target {target}{note}'
 
 
+def datasets_matching_excess(rows, target, limit=20):
+    """Every set of whole datasets whose counted events equal the excess
+    of the counted events over ``target``: leaving such a set out brings
+    the count to the target exactly. Arithmetic only: it shows which
+    datasets could be the repeats, not that they are. Returns (excess,
+    [tuple of dataset paths, ...]); None for the sets when there are
+    more than ``limit`` datasets to combine."""
+    import itertools
+
+    events = {}
+    for r in rows:
+        if r['standing'] == COUNTED and r['events'] is not None:
+            events[r['location']] = events.get(r['location'], 0) + int(r['events'])
+    excess = sum(events.values()) - target
+    if excess <= 0:
+        return excess, []
+    names = sorted(n for n, e in events.items() if 0 < e <= excess)
+    if len(names) > limit:
+        return excess, None
+    found = [combo for size in range(1, len(names) + 1)
+             for combo in itertools.combinations(names, size)
+             if sum(events[n] for n in combo) == excess]
+    return excess, found
+
+
+def suggest_exclusions(rows, target, log, path=None):
+    """Say which whole datasets, left out, would bring the count to the
+    target; with ``path`` and exactly one such set, write its counted
+    files as an exclusion list for the user to confirm."""
+    excess, found = datasets_matching_excess(rows, target)
+    if excess <= 0:
+        return
+    if found is None:
+        log('suggestion: too many datasets to search for a set that holds the excess')
+        return
+    if not found:
+        log(f'suggestion: none. No set of whole datasets holds exactly {excess} counted '
+            f'events, so the repeats are not whole tries; finding them needs the event IDs '
+            f'in the files or the production task records')
+        return
+    one = len(found) == 1
+    log(f'suggestion: {"one set" if one else str(len(found)) + " different sets"} of whole '
+        f'datasets hold{"s" if one else ""} exactly the {excess} events over the target:')
+    for combo in found[:10]:
+        log('  ' + '  +  '.join(combo))
+    if len(found) > 10:
+        log(f'  ... and {len(found) - 10} more')
+    log('  This is arithmetic, not proof that these files are the repeats. Confirm with '
+        'whoever knows the production tasks before excluding them.'
+        + ('' if one else ' With more than one set, the numbers alone do not say which.'))
+    if path and one:
+        with open(path, 'w') as handle:
+            handle.write(f'# SUGGESTION, to be confirmed: the counted files of the datasets '
+                         f'that hold exactly the {excess} events over the target {target}\n')
+            for r in rows:
+                if r['standing'] == COUNTED and r['location'] in found[0]:
+                    handle.write(f'{SCOPE}:{r["name"]}\n')
+        log(f'  {path}: these files as an exclusion list; after confirmation, run again '
+            f'with --exclude {path}')
+    elif path:
+        log(f'  {path} not written: there is not exactly one set')
+
+
 def write_csv(rows, handle, urls=None):
     out = csv.writer(handle)
     out.writerow(['file_did', 'dataset_did', 'registered', 'bytes', 'events', 'standing']
@@ -505,7 +568,16 @@ def selftest():
           'WARNING')
     check('at the target', against_target({'events': 100, 'unmeasured': 0}, 100),
           'counted events 100 equal the target 100')
-    print('selftest OK: 16 checks')
+    def e(location, chunk, events):
+        return {'name': f'{location}/s.ab.{6000000 + chunk}.0001.eicrecon.edm4eic.root',
+                'location': location, 'standing': COUNTED, 'events': events}
+    rows = [e(base, 1, 70), e(base, 2, 30), e(try2, 3, 900), e(try10, 4, 60), e(try10, 5, 50)]
+    check('one dataset holds the excess', datasets_matching_excess(rows, 1010), (100, [(base,)]))
+    check('no whole dataset holds it', datasets_matching_excess(rows, 1100), (10, []))
+    check('two sets hold it', datasets_matching_excess(rows + [e(pre, 6, 100)], 1110),
+          (100, [(pre,), (base,)]))
+    check('not over the target', datasets_matching_excess(rows, 2000), (-890, []))
+    print('selftest OK: 20 checks')
 
 
 def main():
@@ -538,6 +610,10 @@ def main():
     parser.add_argument('--target', metavar='EVENTS', type=int,
                         help="the sample's expected events; the counted events are "
                              'compared with it')
+    parser.add_argument('--suggest', metavar='FILE',
+                        help='with --target, when the count is over it and exactly one set '
+                             'of whole datasets holds the excess: write that set as an '
+                             'exclusion list to confirm')
     parser.add_argument('--csv', metavar='FILE', help='write every file with its standing')
     parser.add_argument('--root-list', metavar='FILE',
                         help='write the counted files as root:// addresses, one a line')
@@ -606,6 +682,7 @@ def main():
     total = summarize(rows, log)
     if args.target is not None:
         log(against_target(total, args.target))
+        suggest_exclusions(rows, args.target, log, args.suggest)
     es = event_service_files(rows)
     if es:
         log(f'WARNING: {es} of {len(rows)} files are Event Service outputs (named by PanDA '
