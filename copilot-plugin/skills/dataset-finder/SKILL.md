@@ -39,7 +39,7 @@ The script matches words, not meaning. Turning what the user said into words tha
 | with background, without background | `Bkg` to keep only background-mixed datasets, `-Bkg` to leave them out |
 | a campaign version | `--edition 26.07.3`, not a word |
 
-Words are matched anywhere in the name, in any case. A word that starts with `-` leaves out the names that hold it.
+Words are matched anywhere in the name, in any case. A word that starts with one `-` leaves out the names that hold it, wherever it stands on the command line.
 
 ## Run
 
@@ -76,8 +76,8 @@ The first line of an entry is the base dataset: the name without a try segment. 
 
 | Option | What it does |
 |---|---|
-| `--stage RECO\|SIMU\|EVGEN` | The datasets searched; RECO by default. `EVGEN` lists generator-level input datasets, which have no edition. |
-| `--edition VERSION` | Only that edition of RECO or SIMU, such as `26.07.3`. |
+| `--stage RECO\|FULL\|EVGEN` | The datasets searched; RECO by default. `FULL` is the simulation output, as Rucio names it (`SIMU` is accepted and searches that name). `EVGEN` lists generator-level input datasets, which have no edition. |
+| `--edition VERSION` | Only that edition of RECO or FULL, such as `26.07.3`. |
 | `--limit N` | List the matches when there are N or fewer; otherwise print what they hold. |
 | `--json FILE` | Write every match, with its datasets and tries, whatever `--limit` says. |
 

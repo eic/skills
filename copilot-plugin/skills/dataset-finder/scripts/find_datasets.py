@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Find ePIC production datasets in JLab Rucio by words.
 
-Every dataset of one stage (RECO, SIMU or EVGEN) of scope ``epic`` is
+Every dataset of one stage (RECO, FULL, SIMU or EVGEN) of scope ``epic`` is
 listed from Rucio, and the ones whose name holds every word given are
 kept. A word is matched anywhere in the name, whatever its case; a word
 that starts with ``-`` leaves out the datasets that hold it.
@@ -10,7 +10,7 @@ that starts with ``-`` leaves out the datasets that hold it.
     find_datasets.py pythia8 18x275 -Bkg --edition 26.07.3
     find_datasets.py DEMP --stage EVGEN
 
-A produced dataset (RECO, SIMU) that was run again has one dataset per
+A produced dataset (RECO, or the simulation output FULL) that was run again has one dataset per
 try (``.../tryN/...``). The tries of one sample are shown as one line,
 under the name without its try segment: the base dataset, which is what
 the delivery-file-list skill takes. Each line says the edition, the
@@ -40,8 +40,8 @@ import re
 import sys
 
 SCOPE = 'epic'
-STAGES = ('RECO', 'SIMU', 'EVGEN')
-PRODUCED = ('RECO', 'SIMU')
+STAGES = ('RECO', 'FULL', 'SIMU', 'EVGEN')
+PRODUCED = ('RECO', 'FULL', 'SIMU')
 DEFAULT_LIMIT = 30
 
 TRY_SEGMENT_RE = re.compile(r'^try\d+$')
@@ -219,16 +219,22 @@ def main():
                         help='words a dataset name must hold, in any case; -word leaves '
                              'out the names that hold it')
     parser.add_argument('--stage', choices=STAGES, default='RECO',
-                        help='the datasets searched (default RECO)')
+                        help='the datasets searched (default RECO); FULL is the simulation output')
     parser.add_argument('--edition', metavar='VERSION',
-                        help='only this edition of RECO or SIMU, such as 26.07.3')
+                        help='only this edition of RECO or FULL, such as 26.07.3')
     parser.add_argument('--limit', type=int, default=DEFAULT_LIMIT,
                         help=f'print the matches only when there are this many or fewer '
                              f'(default {DEFAULT_LIMIT}); otherwise print what they hold')
     parser.add_argument('--json', metavar='FILE',
                         help='write every match as JSON, whatever --limit says')
     parser.add_argument('--selftest', action='store_true')
-    args = parser.parse_args()
+    # A word to leave out starts with one dash (-Bkg), which the parser
+    # would take for an option of its own.
+    args, rest = parser.parse_known_args()
+    unknown = [w for w in rest if w.startswith('--') or not w.startswith('-')]
+    if unknown:
+        parser.error('unrecognized arguments: ' + ' '.join(unknown))
+    args.words = args.words + rest
 
     if args.selftest:
         return selftest()
