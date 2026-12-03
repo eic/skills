@@ -1,6 +1,6 @@
 ---
 name: delivery-file-list
-description: Reproduce, from JLab Rucio alone, the list of files the ePIC nightly delivery rebuild counts for a production dataset - which RECO or SIMU files stand in the delivered count, which are superseded by a rerun (tryN) copy, and their root:// addresses. Use this whenever someone asks which files of a campaign dataset are "delivered", "counted", "the good ones", "unique" or "latest try", wants a de-duplicated file list or root:// list to run an analysis on, asks why a delivered count on the status grid differs from the number of files in a dataset, or wants to check the delivery page's file list independently. It needs only read access to JLab Rucio (eicread, inside eic-shell); no PCS login and no production host.
+description: Reproduce, from JLab Rucio alone, the list of files the ePIC nightly delivery rebuild counts for a production dataset - which RECO or FULL files stand in the delivered count, which are superseded by a rerun (tryN) copy, and their root:// addresses. Use this whenever someone asks which files of a campaign dataset are "delivered", "counted", "the good ones", "unique" or "latest try", wants a de-duplicated file list or root:// list to run an analysis on, asks why a delivered count on the status grid differs from the number of files in a dataset, or wants to check the delivery page's file list independently. It needs only read access to JLab Rucio (eicread, inside eic-shell); no PCS login and no production host.
 ---
 
 # The delivered file list of a dataset, from Rucio
@@ -28,26 +28,24 @@ When a command has to be passed to eic-shell non-interactively, pipe it to the c
 
 ## Run
 
-Ask the user for the dataset if they have not named one: a RECO or SIMU dataset path such as `/RECO/26.07.3/epic_craterlake/DIS/NC/10x100/minQ2=1`. When they describe the sample in words and not by path, find the path first with the `dataset-finder` skill. The base path or any of its `tryN` paths gives the same answer; the script finds the rest of the family.
+This skill starts from one produced dataset. Finding it is the `dataset-finder` skill's task, whose output is this skill's input: a selection file that names one dataset family (a sample on one edition, plain or with one thing mixed in).
 
 ```
-python3 <skill>/scripts/delivery_file_list.py <dataset> --csv files.csv --root-list files.txt
+python3 <dataset-finder>/scripts/find_datasets.py DIS NC 10x275 minQ2=1000 --edition 26.07.1 --plain --select selection.json
+python3 <skill>/scripts/delivery_file_list.py --selection selection.json --csv files.csv --root-list files.txt
 ```
 
-### From a status grid cell
+From a status grid cell, give the finder the EVGEN path the cell shows on hover and the edition in its small text, in place of words: `find_datasets.py /EVGEN/DIS/NC/10x275/minQ2=1000 --edition 26.07.3 --plain --select selection.json`.
 
-The grid does not show the RECO dataset path. A cell shows its sample's EVGEN path on hover (for example `/EVGEN/DIS/NC/10x275/minQ2=1000`) and, in small text, the edition its count is on (for example `26.07.3`). Give the script those two:
+A user who already has the dataset path can give it directly, with or without a `tryN` segment: `delivery_file_list.py /RECO/26.07.3/epic_craterlake/DIS/NC/10x100/minQ2=1 --csv files.csv`. An EVGEN path is refused, with the finder command to run: which edition, and whether the plain or a background-mixed sample, is decided there and nowhere else. A background-mixed sample is a separate dataset family with its own files and its own count; the two are never combined.
 
-```
-python3 <skill>/scripts/delivery_file_list.py /EVGEN/DIS/NC/10x275/minQ2=1000 --edition 26.07.3 --csv files.csv
-```
-
-It looks for the dataset of that edition whose path ends in the EVGEN path, on any detector configuration and under any output prefix. A background-mixed sample is a separate dataset with its own files and its own count: it sits under an output prefix (`.../<config>/Bkg_.../.../<sample path>`) and shares the plain sample's EVGEN path. When both exist the script lists them with their prefixes and stops. Ask the user which one they mean, then run again with `--plain` for the sample without background or `--prefix <prefix>` for the mixed one. The two are never combined: each run covers one of them and its own tries. `--stage SIMU` gives the SIMU outputs; `--config` narrows to one detector configuration.
+The script finds the family's `tryN` datasets itself from the base dataset.
 
 ### Options
 
 | Option | What it does |
 |---|---|
+| `--selection FILE` | The finder's selection: the base dataset and its output prefix. In place of a dataset path. The hand-over records it. |
 | `--csv FILE` | Every file with its standing. Columns as the delivery page's CSV: `file_did, dataset_did, registered, bytes, events, standing`, and `rse, root_url` when `--root-list` is also given. Without `--csv` or `--root-list` the CSV goes to standard output. |
 | `--root-list FILE` | The counted files as root:// addresses, one a line: the available replica on BNL-XRD, else EIC-XRD. A counted file with no available replica on either is left out, and the run says how many. |
 | `--as-of YYYY-MM-DD` | The Eastern-time day the rebuild runs on; default today. Use the date of a past night to get that night's list. Files registered after that day are left out. |
@@ -55,7 +53,7 @@ It looks for the dataset of that edition whose path ends in the EVGEN path, on a
 | `--target N` | The sample's expected events. The run says whether the counted events equal it, fall short, or exceed it; over the target means some events are counted twice. |
 | `--suggest FILE` | With `--target`, when the count is over it: the run always says which sets of whole datasets hold exactly the excess events; with this option and exactly one such set, it writes that set's files to FILE as an exclusion list for the user to confirm. |
 | `--handover FILE` | Write what a check needs, as JSON: the command, the run's day and time, the datasets, the totals, the target and exclusion list if any, and the checksums of the CSV and the root:// list. |
-| `--prefix P` | The task's output prefix (the path between the configuration and the try segment, for a background-mixed or sample-prefixed task). Only needed when the run asks for it. |
+| `--prefix P` | The task's output prefix (the path between the configuration and the try segment, for a background-mixed or sample-prefixed task). A selection carries it; with a dataset path it is only needed when the run asks for it. |
 
 A summary per dataset is printed on standard error: files counted, superseded and after the record, counted events, and counted files with no event count. Give the user that table and the paths of the files written; don't paste the lists.
 
@@ -68,7 +66,7 @@ A summary per dataset is printed on standard error: files counted, superseded an
 | `excluded` | Named in the user's `--exclude` list. Not a standing of the rebuild, which has no such list. |
 | `after_record` | Registered on the day of the run (Eastern time). The record covers complete days only, so it counts from the next rebuild and supersedes nothing until then. |
 
-Two outputs are the same row when they share the version, configuration, input directory, file stem and chunk number. This rests on a production rule that a rerun keeps the chunk size of the tries before it. Files that are not RECO outputs (SIMU files) are never compared and all count.
+Two outputs are the same row when they share the version, configuration, input directory, file stem and chunk number. This rests on a production rule that a rerun keeps the chunk size of the tries before it. Files that are not RECO outputs (the simulation output, FULL) are never compared and all count.
 
 ## Checking a list
 

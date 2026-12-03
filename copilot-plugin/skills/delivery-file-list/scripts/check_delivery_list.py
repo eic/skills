@@ -45,7 +45,7 @@ from zoneinfo import ZoneInfo
 
 EASTERN = ZoneInfo('America/New_York')
 STORAGES = ('BNL-XRD', 'EIC-XRD')
-STAGES = ('RECO', 'SIMU')
+STAGES = ('RECO', 'FULL', 'SIMU')
 EPOCH = dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc)
 TRY = re.compile(r'^try(\d+)$')
 RECO_FILE = re.compile(r'^(?P<stem>.+)\.(?P<chunk>\d{4,})(?:\.p\w+)?\.eicrecon\.edm4eic\.root$')
