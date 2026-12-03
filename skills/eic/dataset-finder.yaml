@@ -1,0 +1,29 @@
+apiVersion: eic.ai/v1
+kind: Skill
+metadata:
+  id: dataset-finder
+  name: Dataset Finder
+  version: 1.0.0
+  owners: [eic]
+  tags: [eic, production, rucio, datasets, search]
+spec:
+  purpose: Find ePIC production datasets in JLab Rucio from a description in plain words, by turning the description into words that appear in dataset names and searching the names, and hand the dataset found to the delivery-file-list skill for its files.
+  procedure:
+    - Inside eic-shell, run scripts/find_datasets.py --selftest and check that the Rucio client answers as the eicread account.
+    - Turn what the user described into search words as dataset names spell them - a beam as 10x275, a process as DIS NC or EXCLUSIVE DEMP, a generator by its path name - and a campaign version into --edition.
+    - Run scripts/find_datasets.py with few words first; -word leaves out names that hold it (-Bkg for no background-mixed datasets).
+    - When the matches are too many to list, read the counted editions, families and beams it prints, add what the user's description settles, and ask the user about what it does not.
+    - When they are listed, report each sample with its editions, what was mixed in and whether it was rerun, and the base dataset path of each.
+    - For the files of a dataset, pass its base dataset path to the delivery-file-list skill; do not list a dataset's files here.
+    - Use --stage EVGEN for generator-level inputs, and --json FILE to keep every match.
+  constraints:
+    - Read-only on JLab Rucio; the script writes nothing but its --json file.
+    - The search reads dataset names only; it says nothing about event counts, targets or completeness, and a sample not found may still be requested or exist at generator level only.
+    - Never choose an edition, a generator family or the background-mixed version for the user when the description leaves more than one.
+    - A background-mixed sample and the plain sample are separate datasets and are reported separately.
+    - The tries of a sample are one sample; a file list across them comes from the delivery-file-list skill, which keeps one copy of each output.
+  inputs: [description, stage, edition]
+  outputs: [matching_datasets, base_dataset_paths, values_to_narrow_by, matches_json]
+  examples:
+    - prompt: Using the dataset-finder skill, where is the neutral-current DIS sample at 10 on 275 with Q2 above 1000 on 26.07.1?
+      outcome: Runs the script with DIS NC 10x275 minQ2=1000 --edition 26.07.1 and reports two samples - the plain one, rerun once (base and try2 datasets), and a background-mixed one - with the base dataset path of each, and asks which the user wants before any file list.

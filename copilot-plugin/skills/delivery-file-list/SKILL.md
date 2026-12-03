@@ -28,7 +28,7 @@ When a command has to be passed to eic-shell non-interactively, pipe it to the c
 
 ## Run
 
-Ask the user for the dataset if they have not named one: a RECO or SIMU dataset path such as `/RECO/26.07.3/epic_craterlake/DIS/NC/10x100/minQ2=1`. The base path or any of its `tryN` paths gives the same answer; the script finds the rest of the family.
+Ask the user for the dataset if they have not named one: a RECO or SIMU dataset path such as `/RECO/26.07.3/epic_craterlake/DIS/NC/10x100/minQ2=1`. When they describe the sample in words and not by path, find the path first with the `dataset-finder` skill. The base path or any of its `tryN` paths gives the same answer; the script finds the rest of the family.
 
 ```
 python3 <skill>/scripts/delivery_file_list.py <dataset> --csv files.csv --root-list files.txt
