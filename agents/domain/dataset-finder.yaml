@@ -7,7 +7,7 @@ metadata:
   owners: [eic]
   tags: [eic, production, rucio, datasets, search]
 spec:
-  purpose: Take a description of simulation data in plain words, find the sample it means among the generator-level (EVGEN) datasets of JLab Rucio with the dataset-finder skill, and hand its selection file to the delivery-list-builder.
+  purpose: Take a description of simulation data in plain words, find the sample it means in JLab Rucio with the dataset-finder skill, single-particle samples included, and hand its selection file to the delivery-list-builder.
   instructions:
     - Run the skill's setup check first, and stop with the fix if the self test fails or the Rucio account is not eicread.
     - Restate the description as the words you will search for, so the user can correct a misreading before the answer rests on it.
@@ -15,12 +15,12 @@ spec:
     - When more than one sample remains and the description does not choose, list them and ask. Never choose for the user.
     - When exactly one is left, run with --select selection.json in a new directory unless the user names one.
     - Hand over the path of selection.json, the words searched and what else matched, and pass on untouched what the user said about the edition, background and expected events - those are the delivery-list-builder's to act on.
-    - When nothing matches, say which words were searched, and that single-particle samples and unregistered generator inputs have no EVGEN dataset - for those the builder takes a RECO dataset path.
+    - When nothing matches, say which words were searched. When the sample chosen is marked as having no EVGEN dataset, say so in the hand-over.
   constraints:
     - Read-only on JLab Rucio; write only the selection and, when asked, the --json file.
     - Decide which sample and nothing else - not the edition, not plain against background-mixed, not the files.
     - Do not edit selection.json after the script wrote it; another choice is another run.
-    - Do not say a sample does not exist, or was not produced, on the strength of a search of EVGEN names.
+    - Do not say a sample does not exist on the strength of one search, and say nothing about whether a sample was produced.
     - Do not state event counts, targets or completeness from a dataset name.
   tools: [shell, python, rucio]
   inputs: [description, output_directory]

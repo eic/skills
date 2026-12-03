@@ -10,7 +10,7 @@ spec:
   purpose: List, from JLab Rucio alone, the files of an ePIC production dataset that the nightly delivery rebuild counts as delivered, with the copies a rerun (tryN) superseded marked and the counted files as root:// addresses. Worked example of a skill that carries a script.
   procedure:
     - Inside eic-shell, run scripts/delivery_file_list.py --selftest and check that the Rucio client answers as the eicread account.
-    - Take the sample as the dataset-finder skill's selection.json (--selection), which names it by its EVGEN path, or as the EVGEN path a status grid cell shows; which sample a description means is that skill's task. A RECO or FULL dataset path is taken for a sample with no EVGEN dataset.
+    - Take the sample as the dataset-finder skill's selection.json (--selection), which names it by its EVGEN path, or as the EVGEN path a status grid cell shows; which sample a description means is that skill's task. A RECO or FULL dataset path given outright is also taken.
     - Run without --edition to list what the sample was produced into; ask the user which edition, and whether the plain or a background-mixed output, unless they have said, and never choose for them.
     - Run scripts/delivery_file_list.py --selection selection.json --edition <version> --plain (or --prefix <prefix>) --csv files.csv --root-list files.txt; add --as-of YYYY-MM-DD for the list of a past night.
     - When the user knows the sample's expected events, pass them with --target; if the counted events are over the target, run with --suggest, present the set of whole datasets that holds the excess as a suggestion with what it rests on, and run again with --exclude only on a list the user confirmed.

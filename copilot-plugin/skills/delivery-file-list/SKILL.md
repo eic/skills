@@ -51,7 +51,7 @@ Show the user the lines and ask which they mean, unless they have already said. 
 
 ### A dataset path
 
-A sample with no EVGEN dataset in Rucio (a single-particle sample, or one whose generator input was never registered) is not found by the finder. Give its RECO or FULL dataset path directly, such as `/RECO/26.07.3/epic_craterlake/SINGLE/e-/10GeV/3to50deg`. The base path or any of its `tryN` paths gives the same answer; the script finds the rest of the family.
+A sample with no EVGEN dataset in Rucio (a single-particle sample, or one whose generator input was never registered) is found by the finder all the same, and its selection is taken like any other. A user who already has a RECO or FULL dataset path can also give it directly, such as `/RECO/26.07.3/epic_craterlake/SINGLE/e-/10GeV/3to50deg`. The base path or any of its `tryN` paths gives the same answer; the script finds the rest of the family.
 
 ### Options
 

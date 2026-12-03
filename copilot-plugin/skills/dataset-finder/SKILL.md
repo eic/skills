@@ -1,6 +1,6 @@
 ---
 name: dataset-finder
-description: Find an ePIC production sample in JLab Rucio from a description in plain words - "the neutral-current DIS sample at 10 on 275 with high Q2", "DEMP pions", "what is there for pythia8 at 18x275". Use this whenever someone asks what simulation samples exist, names a sample loosely, or wants the path of a sample to give to another tool. It turns the description into search words, searches the generator-level (EVGEN) dataset names, and writes the one sample found as a selection file, which is the input of the delivery-file-list skill. It needs only read access to JLab Rucio (eicread, inside eic-shell); no PCS login and no production host.
+description: Find an ePIC production sample in JLab Rucio from a description in plain words - "the neutral-current DIS sample at 10 on 275 with high Q2", "DEMP pions", "what is there for pythia8 at 18x275". Use this whenever someone asks what simulation samples exist, names a sample loosely, or wants the path of a sample to give to another tool. It turns the description into search words, searches the sample names in Rucio (single-particle samples included), and writes the one sample found as a selection file, which is the input of the delivery-file-list skill. It needs only read access to JLab Rucio (eicread, inside eic-shell); no PCS login and no production host.
 ---
 
 # Finding a sample in Rucio from a description
@@ -13,7 +13,11 @@ Three scripts work in a row, each taking what the one before wrote:
 | List | `delivery-file-list`: `delivery_file_list.py` | `selection.json` | which edition, plain or background-mixed, and each file's standing | the file list and `handover.json` |
 | Check | `delivery-file-list`: `check_delivery_list.py` | `handover.json` | whether the list is right | a verdict per check |
 
-This skill is the first step and only that. A sample is a generator-level input, an EVGEN dataset such as `/EVGEN/DIS/NC/10x275/minQ2=1000`. Its name spells out what it holds, and the status grids name a cell by it. So a sample is found by looking for words in EVGEN dataset names. What a sample was produced into, on which editions and with what mixed in, is not this skill's business: the next step lists and settles that.
+This skill is the first step and only that. A sample is a generator-level input, an EVGEN dataset such as `/EVGEN/DIS/NC/10x275/minQ2=1000`. Its name spells out what it holds, and the status grids name a cell by it. So a sample is found by looking for words in sample names.
+
+Most samples are EVGEN datasets in Rucio. Some are not: a single-particle sample (`SINGLE/e-/10GeV/3to50deg`) has no generator file, and some generator inputs were never registered. Those are known only by what was produced from them, so the script reads the RECO dataset names too and takes the sample path out of each. Such a sample is listed under the same kind of name, `/EVGEN/<sample path>`, with a mark, and is selected and handed over the same way.
+
+What a sample was produced into, on which editions and with what mixed in, is not this skill's business: the next step lists and settles that.
 
 ## Setup check
 
@@ -43,6 +47,7 @@ The script matches words, not meaning. Turning what the user said into words tha
 | neutral current, charged current DIS | `DIS NC`, `DIS CC` |
 | a Q² range | `minQ2=1000`, or `q2_1to10`, `q2_1000toINF`: the form differs by generator, so search without it first and read what the names use |
 | a generator | its name as it appears in a path, such as `pythia8`, `DEMPgen`, `EpIC`, `BeAGLE`; a version only once you have seen it in a name |
+| a single particle, "10 GeV electrons", "neutrons at 20 GeV" | `SINGLE` with the particle and energy as the path spells them: `e-`, `pi+`, `neutron`, `10GeV`, `500MeV`; then an angular range such as `3to50deg`, read from what the names use |
 | an exclusive or semi-inclusive process | `EXCLUSIVE`, `SIDIS`, with the process or particle as named in the path (`DEMP`, `DVCS`, `D0`) |
 | a campaign version, with or without background | nothing here: keep it for the next step, and pass it on |
 
@@ -65,7 +70,7 @@ More than 30, so they are not listed. They hold:
   beam: 10x100 (6), 18x275 (6), 9x275 (6), ...
 ```
 
-**Few enough to list.** One sample a line:
+**Few enough to list.** One sample a line, a sample with no EVGEN dataset marked `(no EVGEN dataset; named from its produced output)`:
 
 ```
 8 samples (EVGEN datasets) match DIS NC 10x275
@@ -85,7 +90,7 @@ When exactly one sample is left, write the selection:
 python3 <skill>/scripts/find_datasets.py DIS NC 10x275 minQ2=1000 --select selection.json
 ```
 
-`--select` refuses while more than one matches, and says how many. When a substring keeps matching several (`minQ2=1` is in `minQ2=10`), give the whole path of the one meant. The selection holds the sample's EVGEN path, the words searched and the time. Hand it to the `delivery-file-list` skill (`delivery_file_list.py --selection selection.json`), with the edition and the with-or-without-background the user named, if any.
+`--select` refuses while more than one matches, and says how many. When a substring keeps matching several (`minQ2=1` is in `minQ2=10`), give the whole path of the one meant. The selection holds the sample's path, whether it is a registered EVGEN dataset, the words searched and the time. Hand it to the `delivery-file-list` skill (`delivery_file_list.py --selection selection.json`), with the edition and the with-or-without-background the user named, if any.
 
 | Option | What it does |
 |---|---|
@@ -97,6 +102,7 @@ python3 <skill>/scripts/find_datasets.py DIS NC 10x275 minQ2=1000 --select selec
 
 Say these when they bear on the answer:
 
-- **Samples, not production.** A sample found here is registered at generator level. Whether it was produced, on which editions, with what mixed in, and how many events, this search does not say. The next step lists what it was produced into; the production status grids (epic-devcloud.org/prod/pcs/status-grids, sign-in needed) show delivered events against the target.
-- **Registered in Rucio only.** A single-particle sample has no generator file and so no EVGEN dataset, and some produced data came from generator input that was never registered. Neither is found here. For those the user gives the RECO dataset path to the `delivery-file-list` skill directly. Not found here is not the same as not produced, or not planned.
+- **Samples, not production.** Whether a sample was produced, on which editions, with what mixed in, and how many events, this search does not say. The next step lists what it was produced into; the production status grids (epic-devcloud.org/prod/pcs/status-grids, sign-in needed) show delivered events against the target.
+- **In Rucio only.** A sample is found when it is an EVGEN dataset or has RECO output in Rucio. One that was requested and has neither yet is not found: not found here is not the same as not planned.
+- **Marked samples are named by rule.** The path of a sample with no EVGEN dataset is read out of its produced datasets' names, from the physics area on. Say so when handing one over.
 - **The moment of the run.** New samples keep being registered; the selection carries the time it was made.
