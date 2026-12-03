@@ -274,6 +274,42 @@ def sibling_names(client, root, version, config):
     return [n if isinstance(n, str) else n.get('name') for n in found]
 
 
+def datasets_of_evgen(client, evgen, edition, stage='RECO', config=None):
+    """The base datasets of ``stage`` an EVGEN path was produced into on
+    one edition: ``/<stage>/<edition>/<config>/[<prefix>/]<path below
+    /EVGEN>``, whatever the configuration and output prefix. The status
+    grid names a sample by its EVGEN path (the cell's hover text) and the
+    edition its count is on (the small text in the cell)."""
+    tail = evgen.split(':', 1)[-1].strip('/')
+    if tail.split('/', 1)[0] != 'EVGEN' or '/' not in tail:
+        raise SystemExit(f'{evgen!r} is not an EVGEN path')
+    tail = tail.split('/', 1)[1]
+    found = client.list_dids(
+        SCOPE, {'name': f'/{stage}/{edition}/{config or "*"}/*{tail}'},
+        did_type='dataset')
+    names = sorted(n if isinstance(n, str) else n.get('name') for n in found)
+    return [n for n in names
+            if n.strip('/').endswith('/' + tail)
+            and not any(TRY_SEGMENT_RE.match(s) for s in n.strip('/').split('/')[3:])]
+
+
+def editions_of_evgen(client, evgen, stage='RECO'):
+    """What an EVGEN path was produced into, on every edition: one line
+    per base dataset, with the options that pick it."""
+    tail = evgen.split(':', 1)[-1].strip('/').split('/', 1)[1]
+    found = client.list_dids(SCOPE, {'name': f'/{stage}/*{tail}'}, did_type='dataset')
+    lines = set()
+    for name in (n if isinstance(n, str) else n.get('name') for n in found):
+        parts = name.strip('/').split('/')
+        rest = [s for s in parts[3:] if not TRY_SEGMENT_RE.match(s)]
+        if '/'.join(rest[-len(tail.split('/')):]) != tail:
+            continue
+        lead = '/'.join(rest[:-len(tail.split('/'))])
+        lines.add((parts[1], parts[2], lead))
+    return [f'--edition {edition} ' + (f'--prefix {lead}' if lead else '--plain')
+            + f'   ({config})' for edition, config, lead in sorted(lines)]
+
+
 def inventory(client, datasets, log):
     """The files attached to each dataset under the dataset's own path,
     with their registration time, size and events."""
@@ -566,17 +602,32 @@ def main():
     parser = argparse.ArgumentParser(
         description='The file list the ePIC delivery rebuild would write for one dataset.')
     parser.add_argument('dataset', nargs='?',
-                        help='a RECO or FULL dataset path, with or without "epic:" and '
-                             'with or without a tryN segment; not needed with --selection')
+                        help='the EVGEN path of a sample, as a status grid cell shows it, '
+                             'with --edition; or a RECO or FULL dataset path, with or '
+                             'without "epic:" and with or without a tryN segment')
     parser.add_argument('--selection', metavar='FILE',
-                        help="the dataset-finder's selection (find_datasets.py --select): "
-                             'the one dataset family to list, and its output prefix')
+                        help="the dataset-finder's selection (find_datasets.py --select), "
+                             'which names the sample by its EVGEN path; in place of the '
+                             'dataset argument')
+    parser.add_argument('--edition', metavar='VERSION',
+                        help='with an EVGEN path: the edition wanted, as a grid cell names '
+                             'it, such as 26.07.3; without it the editions the sample '
+                             'was produced on are listed')
+    parser.add_argument('--stage', choices=ROOTS, default='RECO',
+                        help='with an EVGEN path: the outputs wanted (default RECO; FULL is the '
+                             'simulation output)')
+    parser.add_argument('--plain', action='store_true',
+                        help='with an EVGEN path: the sample without an output prefix '
+                             '(no background mixed in)')
+    parser.add_argument('--config', help='with an EVGEN path: the detector configuration, '
+                                         'when the sample was produced on more than one')
     parser.add_argument('--as-of', metavar='YYYY-MM-DD',
                         help='the Eastern-time day the rebuild runs on (default: today). '
                              'The record covers complete days before it.')
     parser.add_argument('--prefix', help='the task output prefix between the configuration '
                                          'and the sample path, such as a background-mixed '
-                                         "sample's Bkg_.../... ; a selection carries it")
+                                         "sample's Bkg_.../... ; with an EVGEN path it picks "
+                                         'that sample')
     parser.add_argument('--exclude', metavar='FILE',
                         help='a list of files to leave out, one a line (address, DID or '
                              'name); they take no part in the rule and stand as "excluded"')
@@ -606,24 +657,18 @@ def main():
         with open(args.selection, 'rb') as handle:
             raw = handle.read()
         chosen = json.loads(raw)
-        if not chosen.get('base'):
-            parser.error(f'{args.selection} names no base dataset; make it with '
+        if not chosen.get('evgen'):
+            parser.error(f'{args.selection} names no EVGEN path; make it with '
                          'find_datasets.py --select')
-        if args.dataset and args.dataset.split(':', 1)[-1].strip('/') != chosen['base'].strip('/'):
-            parser.error('the dataset given is not the one the selection names')
-        args.dataset = chosen['base']
-        if args.prefix is None:
-            args.prefix = chosen.get('mixed_in') or ''
+        if args.dataset and (args.dataset.split(':', 1)[-1].strip('/')
+                             != chosen['evgen'].strip('/')):
+            parser.error('the dataset given is not the sample the selection names')
+        args.dataset = chosen['evgen']
         selection = {'path': os.path.abspath(args.selection),
                      'sha256': hashlib.sha256(raw).hexdigest(),
-                     'base': chosen['base'], 'evgen': chosen.get('evgen'),
-                     'words': chosen.get('words')}
+                     'evgen': chosen['evgen'], 'words': chosen.get('words')}
     if not args.dataset:
         parser.error('a dataset path or --selection is required')
-    if args.dataset.split(':', 1)[-1].strip('/').split('/', 1)[0] == 'EVGEN':
-        parser.error('an EVGEN path names a sample, not a produced dataset: find the '
-                     'dataset with the dataset-finder (find_datasets.py <the EVGEN path> '
-                     '--edition <version> --select selection.json) and pass --selection')
 
     def log(message):
         print(message, file=sys.stderr)
@@ -632,6 +677,36 @@ def main():
     today = (dt.date.fromisoformat(args.as_of) if args.as_of
              else dt.datetime.now(tz=ET).date())
     client = rucio_client()
+    if args.dataset.split(':', 1)[-1].strip('/').split('/', 1)[0] == 'EVGEN':
+        if '/' not in args.dataset.split(':', 1)[-1].strip('/'):
+            raise SystemExit(f'{args.dataset!r} is not an EVGEN path')
+        if not args.edition:
+            lines = editions_of_evgen(client, args.dataset, args.stage)
+            raise SystemExit(
+                (f'that sample was produced into these {args.stage} datasets. Run again '
+                 f'with the options of one:\n  ' + '\n  '.join(lines)) if lines else
+                f'no {args.stage} dataset in JLab Rucio ends in that EVGEN path')
+        choices = datasets_of_evgen(client, args.dataset, args.edition, args.stage,
+                                    args.config)
+        tail = args.dataset.split(':', 1)[-1].strip('/').split('/', 1)[1]
+
+        def lead(name):   # what lies between the configuration and the EVGEN path
+            return '/'.join(name.strip('/')[:-len(tail)].strip('/').split('/')[3:])
+        if args.plain:
+            choices = [n for n in choices if not lead(n)]
+        elif args.prefix is not None:
+            choices = [n for n in choices if lead(n) == args.prefix.strip('/')]
+        if not choices:
+            raise SystemExit(f'no {args.stage} dataset of edition {args.edition} in JLab '
+                             f'Rucio ends in that EVGEN path')
+        if len(choices) > 1:
+            raise SystemExit(
+                'that EVGEN path was produced into more than one dataset on this edition. '
+                'Run again with --plain for the sample without background, with '
+                '--prefix <prefix> for a background-mixed one, or with one of these as '
+                'the dataset:\n  '
+                + '\n  '.join(f'{n}   (prefix: {lead(n) or "none"})' for n in choices))
+        args.dataset = choices[0]
     root, version, config, _prefix, _tail = split_dataset(args.dataset)
     base, family, prefix = family_of(
         args.dataset, sibling_names(client, root, version, config), args.prefix)

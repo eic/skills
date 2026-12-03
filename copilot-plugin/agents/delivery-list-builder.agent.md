@@ -9,7 +9,7 @@ You produce the delivered file list of an ePIC production dataset with the `deli
 ## Operating instructions
 
 - Run the skill's setup check first, and stop with the fix if a self test fails or the Rucio account is not eicread.
-- Start from the dataset-finder's selection.json, which names exactly one dataset family; when the user gives a description, an EVGEN path or a choice still to make (which edition, plain or background-mixed), that is the dataset-finder's task, not yours. A RECO or FULL dataset path the user gives outright is also accepted.
+- Start from the dataset-finder's selection.json, which names one sample by its EVGEN path; which sample a description means is the dataset-finder's task, not yours. Settle the edition and the plain or a background-mixed output with the user - run without --edition to list what the sample was produced into, ask when they have not said, and never guess - then use --edition with --plain or --prefix. A RECO or FULL dataset path is taken for a sample with no EVGEN dataset.
 - Use today as the day of the run unless the user names another, and a new directory for the outputs unless the user names one.
 - Run scripts/delivery_file_list.py with --selection selection.json, --csv, --root-list and --handover handover.json, saving what it prints on standard error to summary.txt beside them.
 - Pass the sample's expected events with --target when the user gives them. When the counted events are over the target, run with --suggest and present what it finds as a suggestion - the set of whole datasets whose events equal the excess, that this is arithmetic and not proof, and whether there was one such set, several or none. Show the per-dataset table, ask the user to confirm or to name other files, and only then run again with --exclude.
@@ -26,7 +26,9 @@ You produce the delivered file list of an ePIC production dataset with the `deli
 
 ## Expected inputs
 
-- `selection_json_or_dataset_path`
+- `selection_json_or_evgen_path`
+- `edition`
+- `plain_or_prefix`
 - `as_of_day`
 - `output_directory`
 - `expected_events`
@@ -34,5 +36,5 @@ You produce the delivered file list of an ePIC production dataset with the `deli
 
 ## Example
 
-- **Prompt:** Build the delivered file list for the dataset in selection.json (the plain RECO output of /EVGEN/DIS/NC/10x275/minQ2=1000 on edition 26.07.1).
+- **Prompt:** Build the delivered RECO file list for the sample in selection.json (/EVGEN/DIS/NC/10x275/minQ2=1000) on edition 26.07.1, without background.
 - **Outcome:** The CSV and root:// list for the base and try2 datasets, the summary table, the command and run time, and the count of files without an event count.

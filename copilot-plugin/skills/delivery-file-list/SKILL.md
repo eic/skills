@@ -28,24 +28,38 @@ When a command has to be passed to eic-shell non-interactively, pipe it to the c
 
 ## Run
 
-This skill starts from one produced dataset. Finding it is the `dataset-finder` skill's task, whose output is this skill's input: a selection file that names one dataset family (a sample on one edition, plain or with one thing mixed in).
+This skill starts from a sample: the EVGEN path that names it, such as `/EVGEN/DIS/NC/10x275/minQ2=1000`. Which sample is the `dataset-finder` skill's task, and its output is this skill's input: a selection file that holds that path. Which edition of the sample, and whether the plain or a background-mixed output, is decided here.
 
 ```
-python3 <dataset-finder>/scripts/find_datasets.py DIS NC 10x275 minQ2=1000 --edition 26.07.1 --plain --select selection.json
-python3 <skill>/scripts/delivery_file_list.py --selection selection.json --csv files.csv --root-list files.txt
+python3 <dataset-finder>/scripts/find_datasets.py DIS NC 10x275 minQ2=1000 --select selection.json
+python3 <skill>/scripts/delivery_file_list.py --selection selection.json --edition 26.07.1 --plain --csv files.csv --root-list files.txt
 ```
 
-From a status grid cell, give the finder the EVGEN path the cell shows on hover and the edition in its small text, in place of words: `find_datasets.py /EVGEN/DIS/NC/10x275/minQ2=1000 --edition 26.07.3 --plain --select selection.json`.
+The EVGEN path can also be given directly, in place of `--selection`. That is the way in from a status grid cell, which shows its sample's EVGEN path on hover and, in small text, the edition its count is on.
 
-A user who already has the dataset path can give it directly, with or without a `tryN` segment: `delivery_file_list.py /RECO/26.07.3/epic_craterlake/DIS/NC/10x100/minQ2=1 --csv files.csv`. An EVGEN path is refused, with the finder command to run: which edition, and whether the plain or a background-mixed sample, is decided there and nowhere else. A background-mixed sample is a separate dataset family with its own files and its own count; the two are never combined.
+### Edition, and plain or mixed
 
-The script finds the family's `tryN` datasets itself from the base dataset.
+Without `--edition` the script lists what the sample was produced into and stops:
+
+```
+that sample was produced into these RECO datasets. Run again with the options of one:
+  --edition 26.07.1 --plain   (epic_craterlake)
+  --edition 26.07.1 --prefix Bkg_Exact1S_2us/GoldCt/10um   (epic_craterlake)
+```
+
+Show the user the lines and ask which they mean, unless they have already said. Do not pick the newest edition or the plain sample on their behalf. A background-mixed sample is a separate dataset with its own files and its own count: it sits under an output prefix (`.../<config>/Bkg_.../.../<sample path>`) and shares the plain sample's EVGEN path. The two are never combined: each run covers one of them and its own tries. `--stage FULL` gives the simulation output in place of RECO; `--config` narrows to one detector configuration.
+
+### A dataset path
+
+A sample with no EVGEN dataset in Rucio (a single-particle sample, or one whose generator input was never registered) is not found by the finder. Give its RECO or FULL dataset path directly, such as `/RECO/26.07.3/epic_craterlake/SINGLE/e-/10GeV/3to50deg`. The base path or any of its `tryN` paths gives the same answer; the script finds the rest of the family.
 
 ### Options
 
 | Option | What it does |
 |---|---|
-| `--selection FILE` | The finder's selection: the base dataset and its output prefix. In place of a dataset path. The hand-over records it. |
+| `--selection FILE` | The finder's selection, which names the sample by its EVGEN path. In place of the dataset argument. The hand-over records it. |
+| `--edition VERSION` | With an EVGEN path: the edition wanted. Without it the run lists the editions and stops. |
+| `--plain` | With an EVGEN path: the output with nothing mixed in. |
 | `--csv FILE` | Every file with its standing. Columns as the delivery page's CSV: `file_did, dataset_did, registered, bytes, events, standing`, and `rse, root_url` when `--root-list` is also given. Without `--csv` or `--root-list` the CSV goes to standard output. |
 | `--root-list FILE` | The counted files as root:// addresses, one a line: the available replica on BNL-XRD, else EIC-XRD. A counted file with no available replica on either is left out, and the run says how many. |
 | `--as-of YYYY-MM-DD` | The Eastern-time day the rebuild runs on; default today. Use the date of a past night to get that night's list. Files registered after that day are left out. |
@@ -53,7 +67,7 @@ The script finds the family's `tryN` datasets itself from the base dataset.
 | `--target N` | The sample's expected events. The run says whether the counted events equal it, fall short, or exceed it; over the target means some events are counted twice. |
 | `--suggest FILE` | With `--target`, when the count is over it: the run always says which sets of whole datasets hold exactly the excess events; with this option and exactly one such set, it writes that set's files to FILE as an exclusion list for the user to confirm. |
 | `--handover FILE` | Write what a check needs, as JSON: the command, the run's day and time, the datasets, the totals, the target and exclusion list if any, and the checksums of the CSV and the root:// list. |
-| `--prefix P` | The task's output prefix (the path between the configuration and the try segment, for a background-mixed or sample-prefixed task). A selection carries it; with a dataset path it is only needed when the run asks for it. |
+| `--prefix P` | The task's output prefix (the path between the configuration and the try segment, for a background-mixed or sample-prefixed task). Only needed when the run asks for it. |
 
 A summary per dataset is printed on standard error: files counted, superseded and after the record, counted events, and counted files with no event count. Give the user that table and the paths of the files written; don't paste the lists.
 

@@ -10,8 +10,9 @@ spec:
   purpose: List, from JLab Rucio alone, the files of an ePIC production dataset that the nightly delivery rebuild counts as delivered, with the copies a rerun (tryN) superseded marked and the counted files as root:// addresses. Worked example of a skill that carries a script.
   procedure:
     - Inside eic-shell, run scripts/delivery_file_list.py --selftest and check that the Rucio client answers as the eicread account.
-    - Take the dataset as the dataset-finder skill's selection.json, which names one dataset family; a description, an EVGEN path, or a choice of edition or of plain against background-mixed goes to that skill first. A RECO or FULL dataset path given outright is also accepted.
-    - Run scripts/delivery_file_list.py --selection selection.json --csv files.csv --root-list files.txt; add --as-of YYYY-MM-DD for the list of a past night.
+    - Take the sample as the dataset-finder skill's selection.json (--selection), which names it by its EVGEN path, or as the EVGEN path a status grid cell shows; which sample a description means is that skill's task. A RECO or FULL dataset path is taken for a sample with no EVGEN dataset.
+    - Run without --edition to list what the sample was produced into; ask the user which edition, and whether the plain or a background-mixed output, unless they have said, and never choose for them.
+    - Run scripts/delivery_file_list.py --selection selection.json --edition <version> --plain (or --prefix <prefix>) --csv files.csv --root-list files.txt; add --as-of YYYY-MM-DD for the list of a past night.
     - When the user knows the sample's expected events, pass them with --target; if the counted events are over the target, run with --suggest, present the set of whole datasets that holds the excess as a suggestion with what it rests on, and run again with --exclude only on a list the user confirmed.
     - To have the list checked, make it with --handover handover.json and run scripts/check_delivery_list.py --handover handover.json, which reads Rucio again and gives PASS, FAIL or NOT RUN per check.
     - Report the per-dataset table (counted, superseded, after the record, events, files without an event count) and the paths of the files written, with the reasons the list can differ from the rebuild's.
@@ -23,8 +24,8 @@ spec:
     - A suggested exclusion is arithmetic on event totals, not proof; never apply it unconfirmed, and report a list made with exclusions as differing from the rebuild's count.
     - Every dataset of the family is taken as claimed by a production task, which the rebuild reads from the production catalog and this skill does not; say so when a count differs from the status grid.
     - The rule in the script is a copy of BNLNPPS/swf-epicprod (reco_row_try, count_each_row_once, standing, fetch_jlab_rucio_root_urls) and is changed with it.
-  inputs: [selection_json_or_dataset_path, as_of_day, expected_events, exclusion_list]
+  inputs: [selection_json_or_evgen_path, edition, plain_or_prefix, as_of_day, expected_events, exclusion_list]
   outputs: [file_list_csv, root_url_list, per_dataset_summary, handover_json, check_report]
   examples:
-    - prompt: Using the delivery-file-list skill, give me the root:// list of the delivered files for the dataset in selection.json (the plain RECO output of /EVGEN/DIS/NC/10x275/minQ2=1000 on 26.07.1).
-      outcome: Runs the script with --selection selection.json, reports 11,896 files counted and 4 superseded across the base and try2 datasets, and writes the CSV and the root:// list.
+    - prompt: Using the delivery-file-list skill, give me the root:// list of the delivered RECO files for the sample in selection.json (/EVGEN/DIS/NC/10x275/minQ2=1000) on edition 26.07.1, without background.
+      outcome: Runs the script with --selection selection.json --edition 26.07.1 --plain, reports 11,896 files counted and 4 superseded across the base and try2 datasets, and writes the CSV and the root:// list.
