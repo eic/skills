@@ -1,0 +1,28 @@
+apiVersion: eic.ai/v1
+kind: Skill
+metadata:
+  id: dataset-finder
+  name: Dataset Finder
+  version: 1.0.0
+  owners: [eic]
+  tags: [eic, production, rucio, datasets, search]
+spec:
+  purpose: Find an ePIC production sample in JLab Rucio from a description in plain words, by turning the description into words that sample names hold, and write the one sample found as the selection the delivery-file-list skill takes. First of three steps - find, list, check - each taking what the one before wrote.
+  procedure:
+    - Inside eic-shell, run scripts/find_datasets.py --selftest and check that the Rucio client answers as the eicread account.
+    - Turn what the user described into search words as sample names spell them - a beam as 10x275, a process as DIS NC or EXCLUSIVE DEMP, a single particle as SINGLE e- 10GeV, a generator by its path name. A whole EVGEN path is matched exactly.
+    - Run scripts/find_datasets.py with few words first; when the matches are too many to list, read the counted families and beams it prints and add a word; -word leaves out names that hold it.
+    - When several samples remain and the description does not choose, show them and ask the user.
+    - When exactly one is left, run again with --select selection.json and hand the selection to the delivery-file-list skill, with the edition and the with-or-without-background the user named.
+  constraints:
+    - Read-only on JLab Rucio; the script writes nothing but its --select and --json files.
+    - This skill decides which sample and nothing else. The edition, the plain or a background-mixed output, and the files are the delivery-file-list skill's.
+    - Never choose between samples for the user when the description leaves more than one.
+    - Say nothing from a sample's name about whether, on which editions or how much of it was produced.
+    - Single-particle samples and unregistered generator inputs have no EVGEN dataset; they are found from their produced output and marked, and the mark is passed on.
+    - A sample with neither an EVGEN dataset nor RECO output in Rucio is not found; not found is not the same as not planned.
+  inputs: [description]
+  outputs: [matching_samples, values_to_narrow_by, selection_json]
+  examples:
+    - prompt: Using the dataset-finder skill, find the neutral-current DIS sample at 10 on 275 with Q2 above 1000.
+      outcome: Runs the script with DIS NC 10x275, reads the eight samples it lists, sees two generator families with a Q2 range above 1000 and asks which, then writes selection.json for /EVGEN/DIS/NC/10x275/minQ2=1000.
