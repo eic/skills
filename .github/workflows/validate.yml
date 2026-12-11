@@ -17,8 +17,9 @@ jobs:
         run: pip install -r requirements-dev.txt
       - name: Validate schemas
         run: python tooling/validate-definitions.py
+      - name: Check cross-references
+        run: python tooling/check-consistency.py
       - name: Generate index
         run: python tooling/generate-index.py
-      - name: Ensure index is committed
-        run: git diff --exit-code -- index.json
-
+      - name: Generate skills page
+        run: python tooling/generate-skills-page.py

@@ -7,7 +7,9 @@ on:
       - "docs/**"
       - "skills/**"
       - "packs/**"
-      - "tooling/generate-skills-page.py"
+      - "agents/**"
+      - "copilot-plugin/**"
+      - "tooling/**"
       - ".github/workflows/deploy-docs.yml"
   workflow_dispatch:
 
@@ -25,10 +27,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Generate skills page
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Validate definitions
         run: |
-          pip install PyYAML
-          python tooling/generate-skills-page.py
+          python tooling/validate-definitions.py
+          python tooling/check-consistency.py
+      - name: Generate skills page
+        run: python tooling/generate-skills-page.py
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact
