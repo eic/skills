@@ -14,8 +14,12 @@ Contributions should improve one or more of:
 Before opening a pull request:
 
 1. Run `python tooling/validate-definitions.py`.
-2. Run `python tooling/generate-index.py`.
-3. Commit regenerated `index.json` if content changed.
+2. Run `python tooling/check-consistency.py`.
+
+`check-consistency.py` checks that pack references resolve, that every skill and agent has a
+matching `SKILL.md` or `.agent.md` under `copilot-plugin/` with the same `name` and
+`description`, and that all plugin manifests carry the same version. CI runs both checks.
+`index.json` and `docs/skills.md` are generated and are not committed.
 
 ## Definition conventions
 

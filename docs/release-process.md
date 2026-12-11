@@ -8,7 +8,8 @@
 ## Release steps
 
 1. Ensure CI is green.
-2. Regenerate `index.json`.
+2. Bump `version` in every plugin manifest (`plugin.json` and `.*-plugin/*.json`);
+   `tooling/check-consistency.py` fails if they differ.
 3. Summarize changes by category:
    - Added
    - Changed
